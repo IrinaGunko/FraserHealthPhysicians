@@ -26,6 +26,7 @@ from run_models import (
     ALL_TARGETS,
     _model_id,
 )
+from abnormal_patterns import load_pattern_models, run_pattern_models, call_for, contributions
 
 # ── Page config ───────────────────────────────────────────────────────────────
 st.set_page_config(
@@ -511,7 +512,16 @@ DEMO_FILES = [
         "path": "hdf/4_1_1_1_4/575f3167-871c-4be8-a12f-48ceb16915ca-ico-4-ltc.hdf5",
         "description": "Definite focal epileptic features, definite overall abnormality",
         "scores": {"Abnormality": 4, "Focal Epi": 4, "Focal Non-epi": 1, "Gen Epi": 1, "Gen Non-epi": 1},
-    }
+    },
+    {
+        "label": "FS1-GS1-BS1-SB0-TW1",
+        "path": "hdf/FS1-GS1-BS1-SB0-TW1.hdf5",
+        "description": "Report describes focal and generalized slowing, burst suppression and triphasic "
+                       "waves; suppressed background is not mentioned.",
+        "scores": {"Abnormality": 4, "Focal Epi": 2, "Focal Non-epi": 1, "Gen Epi": 3, "Gen Non-epi": 4},
+        "patterns": {"Focal slowing": 1, "Generalized slowing": 1, "Burst suppression": 1,
+                     "Suppressed background": 0, "Triphasic waves": 1},
+    },
 ]
 
 # ── Session state ─────────────────────────────────────────────────────────────
@@ -683,6 +693,11 @@ with st.sidebar:
             f'<span class="score-badge score-{s}">{t}: {s}</span> '
             for t, s in demo["scores"].items()
         )
+        if demo.get("patterns"):
+            badges += '<div style="margin-top:0.35rem;"></div>' + "".join(
+                f'<span class="score-badge score-{4 if v else 1}">{t}: {"present" if v else "absent"}</span> '
+                for t, v in demo["patterns"].items()
+            )
         st.markdown(
             f'<div style="background:#F0F2F4;border-radius:8px;padding:0.8rem;'
             f'margin-top:0.5rem;border-left:3px solid #E87722;">'
@@ -1049,6 +1064,62 @@ def _gauge_html(
 """
 
 
+def _pattern_gauge_html(title: str, row: dict) -> str:
+    """Dial for one abnormal pattern. The needle is placed relative to the pattern's usual
+    rate (centre tick = usual), so rare and common patterns read the same way."""
+    from abnormal_patterns import relative_position, call_for
+    usual = row["base_rate"]
+    pos = row["position"]
+    cuts = [relative_position(c["thr"], usual) for c in row["cutoffs"]]
+    lo, hi = min(cuts), max(cuts)
+    if hi - lo < 0.02:
+        lo, hi = max(0.0, lo - 0.01), min(1.0, hi + 0.01)
+    call = call_for(row)
+    call_col = {"Abnormal": "#B42318", "Borderline": "#9A6B00", "Normal": "#156A3A"}[call]
+
+    W, H = 220, 196
+    CX, CY, R = 110, 138, 84
+
+    def _polar(p, radius=R):
+        rad = math.radians(180 - p * 180)
+        return CX + radius * math.cos(rad), CY - radius * math.sin(rad)
+
+    def _arc(p0, p1, color, stroke=20):
+        x0, y0 = _polar(p0)
+        x1, y1 = _polar(p1)
+        return (f'<path d="M {x0:.2f} {y0:.2f} A {R} {R} 0 0 1 {x1:.2f} {y1:.2f}" fill="none" '
+                f'stroke="{color}" stroke-width="{stroke}" stroke-linecap="butt"/>')
+
+    arcs = _arc(0.0, lo, "#27AE60") + _arc(lo, hi, "#F9CA24") + _arc(hi, 1.0, "#E74C3C")
+    ticks = ""
+    for t in cuts:
+        x1, y1 = _polar(t, R + 14)
+        x2, y2 = _polar(t, R - 14)
+        ticks += f'<line x1="{x1:.2f}" y1="{y1:.2f}" x2="{x2:.2f}" y2="{y2:.2f}" stroke="#0F172A" stroke-width="3"/>'
+    ux1, uy1 = _polar(0.5, R + 16)
+    ux2, uy2 = _polar(0.5, R - 16)
+    usual_tick = (f'<line x1="{ux1:.2f}" y1="{uy1:.2f}" x2="{ux2:.2f}" y2="{uy2:.2f}" stroke="#5A6B7D" '
+                  f'stroke-width="2" stroke-dasharray="3 2"/>'
+                  f'<text x="{CX}" y="{uy1 - 4:.0f}" text-anchor="middle" font-size="10" fill="#5A6B7D">usual</text>')
+    nx, ny = _polar(max(0.0, min(1.0, pos)), R - 14)
+    needle = (f'<line x1="{CX}" y1="{CY}" x2="{nx:.2f}" y2="{ny:.2f}" stroke="#22324A" stroke-width="5" '
+              f'stroke-linecap="round"/><circle cx="{CX}" cy="{CY}" r="9" fill="#22324A"/>'
+              f'<circle cx="{CX}" cy="{CY}" r="4" fill="#93A4B7"/>')
+    p = row["probability"]
+    p_txt = f"{p * 100:.1f}%" if p >= 0.001 else "<0.1%"
+    return f"""
+<svg viewBox="0 0 {W} {H}" xmlns="http://www.w3.org/2000/svg" style="width:100%;max-width:240px;display:block;margin:auto;">
+    <rect x="1" y="1" width="{W-2}" height="{H-2}" rx="14" fill="white" stroke="#D6DCE2"/>
+    <text x="{CX}" y="22" text-anchor="middle" font-size="15" fill="#00456A" font-weight="700">{title}</text>
+    {arcs}{usual_tick}{ticks}{needle}
+    <text x="18" y="152" font-size="10" fill="#708090">less likely</text>
+    <text x="202" y="152" text-anchor="end" font-size="10" fill="#708090">more likely</text>
+    <text x="{CX}" y="164" text-anchor="middle" font-size="18" fill="{call_col}" font-weight="800">{call}</text>
+    <text x="{CX}" y="182" text-anchor="middle" font-size="11" fill="#2C3E50">p={p_txt} · usual {usual * 100:.1f}%</text>
+</svg>
+"""
+
+
 def _spread_close_positions(xs, min_gap=78, x_min=40, x_max=780):
     if not xs:
         return []
@@ -1338,7 +1409,7 @@ def _score_bars_html(rows: list[dict]) -> str:
 
 
 def _shap_waterfall_html(feature_names, shap_values, base_value, final_value,
-                          n_display: int = 15) -> str:
+                          n_display: int = 15, label_chars: int = 40, l_pad: int = 260) -> str:
     vals  = np.asarray(shap_values, dtype=float)
     names = list(feature_names)
 
@@ -1352,7 +1423,7 @@ def _shap_waterfall_html(feature_names, shap_values, base_value, final_value,
 
     BAR_H   = 22
     GAP     = 4
-    L_PAD   = 260
+    L_PAD   = l_pad
     R_PAD   = 90
     BAR_W   = 380
     TOP_PAD = 58
@@ -1378,7 +1449,7 @@ def _shap_waterfall_html(feature_names, shap_values, base_value, final_value,
         texts_svg += (
             f'<text x="{L_PAD - 8}" y="{y + BAR_H/2 + 4:.0f}" '
             f'text-anchor="end" font-size="11" fill="#1B2A3D">'
-            f'{name[:40]}</text>'
+            f'{name[:label_chars]}</text>'
         )
         bars_svg += (
             f'<rect x="{bar_x:.1f}" y="{y}" width="{max(bar_w,1):.1f}" height="{BAR_H}" '
@@ -1532,18 +1603,22 @@ def _empty(icon, title):
     )
 
 if source == "Upload raw EDF or FIF file":
-    tab_preproc, tab_pred, tab_explain, tab_model = st.tabs([
+    tab_preproc, tab_pred, tab_patterns, tab_explain, tab_model, tab_pat_details = st.tabs([
         "⚙️  Preprocessing",
         "📊  Predictions",
+        "🩺  Abnormal EEG patterns",
         "🔍  Explanations",
         "🔬  Model Details",
+        "🧩  Abnormal patterns explanations and model details",
     ])
 else:
     tab_preproc = None
-    tab_pred, tab_explain, tab_model = st.tabs([
+    tab_pred, tab_patterns, tab_explain, tab_model, tab_pat_details = st.tabs([
         "📊  Predictions",
+        "🩺  Abnormal EEG patterns",
         "🔍  Explanations",
         "🔬  Model Details",
+        "🧩  Abnormal patterns explanations and model details",
     ])
 
 # ── Preprocessing tab (EDF/FIF only) ──────────────────────────────────────────
@@ -2069,6 +2144,170 @@ General model rows appear in <strong style="color:#00456A;">navy</strong>;
 physician-specific model rows appear in <strong style="color:#E87722;">orange</strong>.
 """,
                 )
+
+
+@st.cache_resource(show_spinner=False)
+def _cached_pattern_models():
+    return load_pattern_models()
+
+
+def _pattern_rows():
+    """Score the current recording with the five pattern models (cached per recording)."""
+    _df = st.session_state.get("params_df")
+    if _df is None:
+        return []
+    _key = hash(_df.to_csv(index=False))
+    if st.session_state.get("_pat_rows_key") != _key:
+        st.session_state._pat_rows = run_pattern_models(_df, _cached_pattern_models())
+        st.session_state._pat_rows_key = _key
+    return st.session_state._pat_rows
+
+
+with tab_patterns:
+    _pp_df = st.session_state.get("params_df")
+    if st.session_state.pipeline_status != "done" or _pp_df is None:
+        _empty("🩺", "No pattern detection yet")
+    else:
+        st.markdown('<h3 style="color:#00456A;margin:0 0 0.3rem 0;">Abnormal EEG patterns</h3>', unsafe_allow_html=True)
+        st.markdown(
+            '<p style="color:#5A6B7D;font-size:0.85rem;margin:0 0 0.6rem 0;">'
+            'Five separate models, one for each pattern, estimate how likely it is that the EEG report '
+            'for this recording would describe that pattern.</p>',
+            unsafe_allow_html=True,
+        )
+        try:
+            _pat_rows = _pattern_rows()
+        except Exception as _pe:
+            st.error(f"Pattern models failed: {_pe}")
+            _pat_rows = []
+
+        _gs = []
+        for _r in _pat_rows:
+            if _r.get("available"):
+                _gs.append(f'<div style="flex:1;min-width:190px;">{_pattern_gauge_html(_r["pattern"], _r)}</div>')
+            else:
+                _gs.append(
+                    f'<div style="flex:1;min-width:190px;text-align:center;background:white;border-radius:12px;'
+                    f'padding:1rem;border:1px solid #D6DCE2;"><p style="color:#00456A;font-weight:700;font-size:13px;">'
+                    f'{_r["pattern"]}</p><p style="color:#8B9DB3;font-size:12px;">Not available</p></div>'
+                )
+        if _gs:
+            components.html(
+                f"""<!DOCTYPE html><html><body style="margin:0;padding:0;background:transparent;font-family:'Source Sans Pro',sans-serif;">
+<div style="display:flex;gap:12px;align-items:flex-start;flex-wrap:nowrap;">{''.join(_gs)}</div>
+<p style="color:#8B9DB3;font-size:11px;margin:4px 0 0 0;text-align:center;">
+🟢 Normal: below both cut-offs &nbsp;·&nbsp; 🟡 Borderline: between the Youden and Max-F1 cut-offs &nbsp;·&nbsp; 🔴 Abnormal: above both cut-offs
+&nbsp;·&nbsp; dashed tick = usual for our recordings &nbsp;·&nbsp; black ticks = the two cut-offs</p>
+</body></html>""",
+                height=240,
+                scrolling=False,
+            )
+
+        clinical_explainer(
+            key="patterns_dials",
+            label="Gauge dials — Abnormal EEG patterns",
+            content_html="""
+<strong>Each dial represents one EEG pattern.</strong> Each dial answers a separate question: how likely
+is it that the EEG report for this recording would describe <em>this</em> pattern? The percentage under the
+dial is that probability. 18% on the Focal slowing dial means an 18% probability of focal slowing; it says
+nothing about the other patterns, so the five numbers do not add up to 100%.<br><br>
+<strong>Why the needle is placed relative to the usual rate.</strong> The patterns differ hugely in how
+common they are. Across our 34,164 recordings focal slowing appears in about 1 report in 4, but triphasic
+waves in fewer than 1 in 100, so 5% is low for focal slowing but very high for triphasic waves. To make the
+dials comparable, the needle shows how this recording compares with the usual rate for that pattern: the
+dashed tick at the top is the usual rate, the right half is more likely than usual, the left half less
+likely. Technically the needle shows the probability's odds divided by the usual odds, squeezed onto the dial.<br><br>
+<strong>The two cut-offs (black ticks).</strong> Each pattern model has two decision thresholds, both chosen on
+recordings the model was not trained on (nested cross-validation):<br>
+&nbsp;&nbsp;• <strong>Youden cut-off</strong> — the threshold that maximises sensitivity + specificity. It gives equal
+weight to catching real cases and to leaving recordings without the pattern alone.<br>
+&nbsp;&nbsp;• <strong>Max-F1 cut-off</strong> — the threshold that maximises F1, the balance between recall
+(share of real cases caught) and precision (share of flags that are real). This is the rule used for
+the general abnormality models.<br>
+For the rare patterns (burst suppression, suppressed background, triphasic waves) the Youden cut-off is much
+lower: it catches over 90% of cases but most of its flags are false alarms, while the Max-F1 cut-off flags far
+fewer recordings and misses about half the cases. For focal slowing, present in about half the training
+reports, it is the other way round: the Max-F1 cut-off is the lower one. For generalized slowing they almost agree.<br><br>
+&nbsp;&nbsp;🟢 <strong>Normal</strong> — below both cut-offs<br>
+&nbsp;&nbsp;🟡 <strong>Borderline</strong> — above one cut-off but not the other<br>
+&nbsp;&nbsp;🔴 <strong>Abnormal</strong> — above both cut-offs, i.e. the pattern is predicted<br><br>
+<strong>Calibration (Beta calibration).</strong> A raw XGBoost score is a ranking, not a trustworthy
+probability. Each model's score is therefore passed through Beta calibration (Kull et al., 2017), a small
+three-parameter correction fitted on recordings the model was not trained on, so that a 30% means that about
+30 in 100 such recordings really have the pattern.<br><br>
+<strong>Normalization to the whole cohort.</strong> The two slowing models were trained only on reports that
+say something about slowing (present or explicitly absent), so their calibrated probability first means
+"among reports that comment on slowing". It is then rescaled to all recordings, where a report that does not
+mention slowing counts as no slowing, by adjusting its odds by the ratio of the whole-cohort rate to the
+training rate. The burst suppression, suppressed background and triphasic models were trained on all
+recordings, so they need no adjustment. After this step all five probabilities mean the same thing.<br><br>
+<strong>Labels.</strong> The training labels were read from the clinical reports by a language model. A report
+that does not mention a pattern counts as not having it. This is a research tool, not a clinical read.
+""",
+        )
+
+        st.markdown('<div class="fh-divider"></div>', unsafe_allow_html=True)
+        st.markdown('<h4 style="color:#00456A;margin:0 0 0.4rem 0;">Details for each pattern</h4>', unsafe_allow_html=True)
+
+        for _r in _pat_rows:
+            if not _r.get("available"):
+                continue
+            _call = call_for(_r)
+            _col = {"Abnormal": "#B42318", "Borderline": "#9A6B00", "Normal": "#156A3A"}[_call]
+            _p, _br = _r["probability"], _r["base_rate"]
+            _times = _p / _br if _br else None
+            _cmp = ("" if _times is None else
+                    f'{_times:.1f} times the usual rate' if _times >= 1.05 else
+                    f'about the usual rate' if _times >= 0.95 else
+                    f'{_times:.2f} times the usual rate' if _times < 0.1 else f'{_times:.1f} times the usual rate')
+            _lines = ""
+            for _c in _r["cutoffs"]:
+                _perf = ""
+                if _c.get("recall") is not None:
+                    _perf = (f' In testing it caught {_c["recall"] * 100:.0f}% of real cases, and '
+                             f'{_c["precision"] * 100:.0f}% of the recordings it flagged really had the pattern.')
+                _lines += (
+                    f'<div style="font-size:0.82rem;color:#2C3E50;margin-top:0.2rem;">'
+                    f'{_c["method"]} cut-off ({_c["thr"] * 100:.2f}%, {_c["name"]}): '
+                    f'<strong>{"flagged" if _c["flag"] else "not flagged"}</strong>.'
+                    f'<span style="color:#5A6B7D;">{_perf}</span></div>'
+                )
+            _mix = ""
+            if _r.get("prob_training_mix") is not None:
+                _mix = (f'<div style="color:#5A6B7D;font-size:0.78rem;margin-top:0.3rem;">Among reports that '
+                        f'say something about slowing (either way), the probability is {_r["prob_training_mix"] * 100:.1f}%.</div>')
+            _miss = (f'<div style="color:#B42318;font-size:0.78rem;">{_r["n_missing"]} of {_r["n_features"]} '
+                     f'features were missing for this recording.</div>' if _r["n_missing"] else "")
+            st.markdown(
+                f'<div style="background:#FFFFFF;border-radius:8px;padding:0.8rem 1rem;margin-bottom:0.7rem;'
+                f'border-left:4px solid {_col};box-shadow:0 1px 3px rgba(0,0,0,0.06);">'
+                f'<div style="display:flex;justify-content:space-between;align-items:baseline;">'
+                f'<strong style="color:#00456A;font-size:1.05rem;">{_r["pattern"]}</strong>'
+                f'<span style="color:{_col};font-weight:700;">{_call}</span></div>'
+                f'<div style="color:#2C3E50;margin:0.2rem 0;"><span style="font-size:1.4rem;font-weight:700;">'
+                f'{_p * 100:.2f}%</span> probability of {_r["pattern"].lower()} · usual rate {_br * 100:.2f}% · {_cmp}</div>'
+                f'{_lines}{_mix}{_miss}</div>',
+                unsafe_allow_html=True,
+            )
+
+        if _pat_rows:
+            _out = []
+            for r in _pat_rows:
+                if not r.get("available"):
+                    continue
+                d = {"pattern": r["pattern"], "probability": r["probability"], "usual_rate": r["base_rate"],
+                     "call": call_for(r)}
+                for c in r["cutoffs"]:
+                    d[f'{c["name"]}_cutoff'] = c["thr"]
+                    d[f'{c["name"]}_cutoff_flagged'] = c["flag"]
+                _out.append(d)
+            st.download_button(
+                "⬇️ Download pattern probabilities (CSV)",
+                pd.DataFrame(_out).to_csv(index=False).encode(),
+                file_name="abnormal_eeg_patterns.csv",
+                mime="text/csv",
+                key="dl_patterns_csv",
+            )
 
 
 with tab_explain:
@@ -2829,6 +3068,261 @@ be less concerned?" — read directly off the chart.
                     )
             else:
                 st.info("SHAP dependence data not available for this model (shap_values_top30.csv or shap_background.npy missing).")
+
+# ── Abnormal patterns: explanations and model details ─────────────────────────
+with tab_pat_details:
+    _pp_df = st.session_state.get("params_df")
+    if st.session_state.pipeline_status != "done" or _pp_df is None:
+        _empty("🧩", "No pattern explanations yet")
+    else:
+        _rows = {r["pattern"]: r for r in _pattern_rows() if r.get("available")}
+        if not _rows:
+            st.warning("No pattern models are available.")
+        else:
+            st.markdown('<h3 style="color:#00456A;margin:0 0 0.3rem 0;">Select Pattern to Inspect</h3>', unsafe_allow_html=True)
+            _pd_name = st.selectbox("Pattern", list(_rows), label_visibility="collapsed", key="pd_pattern")
+            _r = _rows[_pd_name]
+            _models = _cached_pattern_models()
+            _model, _meta, _cal = _models[_pd_name]
+            _dir = Path(_r["folder"])
+            _test = _meta.get("test_metrics", {}).get("xgb", {})
+            _cvm = _meta.get("cv_metrics", {})
+            _call = call_for(_r)
+            _ccol = {"Abnormal": "#B42318", "Borderline": "#9A6B00", "Normal": "#156A3A"}[_call]
+
+            st.markdown('<div class="fh-divider"></div>', unsafe_allow_html=True)
+
+            def _pmc(col, lbl, val, sub="", val_color="#00456A"):
+                col.markdown(
+                    f'<div class="metric-card">'
+                    f'<p style="color:#5A6B7D;font-size:0.75rem;margin:0 0 0.2rem 0;">{lbl}</p>'
+                    f'<p style="color:{val_color};font-size:1.4rem;font-weight:800;margin:0;">{val}</p>'
+                    f'<p style="color:#8B9DB3;font-size:0.72rem;margin:0;">{sub}</p></div>',
+                    unsafe_allow_html=True,
+                )
+
+            _raw = float(_r["raw_probability"])
+            _raw_sc = math.log(max(_raw, 1e-9) / max(1 - _raw, 1e-9))
+            _k = st.columns(5)
+            _pmc(_k[0], "This Recording", _call, "from the Youden and Max-F1 cut-offs", val_color=_ccol)
+            _pmc(_k[1], "Probability", f'{_r["probability"] * 100:.2f}%', f'usual rate {_r["base_rate"] * 100:.2f}%')
+            _pmc(_k[2], "Test AUPRC", f'{_test.get("auprc", float("nan")):.3f}',
+                 "95% CI {:.3f}–{:.3f}".format(*_test.get("auprc_95ci", [float("nan")] * 2)))
+            _pmc(_k[3], "Test AUROC", f'{_test.get("auroc", float("nan")):.3f}',
+                 "95% CI {:.3f}–{:.3f}".format(*_test.get("auroc_95ci", [float("nan")] * 2)))
+            _pmc(_k[4], "Features Used", str(_meta.get("n_features_final", "—")), "all summary features")
+
+            clinical_explainer(
+                key="pd_cards",
+                label="Model performance metrics",
+                content_html=f"""
+<strong>This Recording</strong> — Normal, Borderline or Abnormal for {_pd_name.lower()}, from the Youden and
+Max-F1 cut-offs (see the Abnormal EEG patterns tab).<br><br>
+<strong>Probability</strong> — the calibrated probability that the report for this recording would describe
+{_pd_name.lower()}, on the whole-cohort scale. The <strong>usual rate</strong> is how often it appears
+across all recordings.<br><br>
+<strong>Test AUPRC</strong> (Area Under the Precision-Recall Curve) — measured on the hold-out test set
+(one recording in five, never used for training, tuning, calibration or choosing cut-offs). A random
+classifier scores the share of positives in the test set ({_test.get("pos_rate", 0):.3f} here), so for rare
+patterns a modest AUPRC can still be many times better than chance.<br><br>
+<strong>Test AUROC</strong> (Area Under the ROC Curve) — the probability that the model ranks a recording with
+the pattern above one without it. 0.5 = random, 1.0 = perfect.<br><br>
+<strong>Features Used</strong> — the pattern models use all 592 EEG summary features, with no feature selection.
+""",
+            )
+
+            _direction = f"toward {_pd_name.lower()}" if _raw_sc > math.log(_r["base_rate"] / (1 - _r["base_rate"])) else f"away from {_pd_name.lower()}"
+            _thr_y = next(c for c in _r["cutoffs"] if c["method"] == "Youden")["thr"]
+            st.markdown(
+                f'<div style="background:#EBF5FB;border-left:4px solid #0091B3;border-radius:6px;'
+                f'padding:0.5rem 0.8rem;margin:0.3rem 0;"><p style="margin:0;color:#1B2A3D;font-size:0.9rem;">'
+                f'<strong>Score interpretation:</strong> Raw score of <strong>{_raw_sc:+.3f}</strong> (log-odds, before '
+                f'calibration) points <strong>{_direction}</strong> compared with the usual rate. '
+                f'After calibration the probability is <strong>{_r["probability"] * 100:.2f}%</strong>, against a Youden '
+                f'cut-off of <strong>{_thr_y * 100:.2f}%</strong>'
+                + "".join(f' and a Max-F1 cut-off of <strong>{c["thr"] * 100:.2f}%</strong>' for c in _r["cutoffs"] if c["method"] == "Max-F1")
+                + '.</p></div>',
+                unsafe_allow_html=True,
+            )
+
+            st.markdown('<div class="fh-divider"></div>', unsafe_allow_html=True)
+
+            # ── SHAP for this recording ─────────────────────────────────────────
+            st.markdown('<h4 style="color:#00456A;margin:0 0 0.2rem 0;">SHAP Feature Contributions — This Recording</h4>', unsafe_allow_html=True)
+            _sh = contributions(_pd_name, _pp_df, _models)
+            if _sh is None:
+                st.info("SHAP values could not be computed for this model.")
+            else:
+                _vals, _base, _feats = _sh
+                _nd = st.slider("Features to display in waterfall", 5, 30, 15, key="pd_ndisp")
+                _wf = _shap_waterfall_html(_feats, _vals, _base, float(_vals.sum() + _base), n_display=_nd,
+                                           label_chars=60, l_pad=380)
+                components.html(
+                    f"<!DOCTYPE html><html><body style='margin:0;padding:4px;background:transparent;'>{_wf}</body></html>",
+                    height=60 + _nd * 28,
+                    scrolling=False,
+                )
+                clinical_explainer(
+                    key="pd_shap",
+                    label="SHAP Waterfall chart — this recording",
+                    content_html=f"""
+<strong>What this shows:</strong> the waterfall explains <em>this specific recording's</em> score for
+{_pd_name.lower()}, feature by feature: which EEG features pushed the model toward the pattern, which pushed
+it away, and by how much.<br><br>
+<strong>How to read it:</strong><br>
+&nbsp;&nbsp;• The <strong>vertical dashed line labelled E[f(x)]</strong> is the model's average score (log-odds)
+— the baseline before any features of this recording are considered.<br>
+&nbsp;&nbsp;• Each <strong>horizontal bar</strong> is one feature's contribution, in log-odds:<br>
+&nbsp;&nbsp;&nbsp;&nbsp;— <span style="color:#E74C3C;">🔴 Red bar (positive value)</span> = pushed toward {_pd_name.lower()}<br>
+&nbsp;&nbsp;&nbsp;&nbsp;— <span style="color:#2ECC71;">🟢 Green bar (negative value)</span> = pushed away from it<br>
+&nbsp;&nbsp;• The <strong>blue dashed line labelled f(x)</strong> is the model's raw score for this recording,
+equal to E[f(x)] plus all contributions. This is the score before calibration.<br><br>
+<strong>What are the features?</strong> Spectral parameters of the source-reconstructed EEG, summarised
+over the whole brain (<code>global_</code>) or one of eight networks (<code>net8_</code>):<br>
+&nbsp;&nbsp;— <em>alpha_peak_cf</em>: centre frequency of the alpha peak<br>
+&nbsp;&nbsp;— <em>alpha_peak_pw</em>: power of the alpha peak above the aperiodic background<br>
+&nbsp;&nbsp;— <em>alpha_peak_bw</em>: bandwidth of the alpha peak<br>
+&nbsp;&nbsp;— <em>aperiodic_exponent</em>: slope of the 1/f background spectrum<br>
+&nbsp;&nbsp;— <em>aperiodic_offset</em>: overall level of the 1/f background<br>
+&nbsp;&nbsp;— gradient maps such as <em>T1T2ratio</em> or <em>Cortical.Thickness</em>: properties of the cortical
+regions where an alpha peak was found<br>
+&nbsp;&nbsp;— <em>_n</em> / <em>_proportion</em>: how many regions of a network show an alpha peak<br>
+Suffixes <em>_median</em>, <em>_IQR</em>, <em>_p5</em>, <em>_p95</em> are the statistic taken across regions.
+""",
+                )
+                st.caption(
+                    f"🟢 Green bars push away from **{_pd_name.lower()}** (negative SHAP). "
+                    f"🔴 Red bars push toward **{_pd_name.lower()}** (positive SHAP)."
+                )
+                with st.expander("📋 Top Feature Contributions — Ranked", expanded=False):
+                    _ord = np.argsort(np.abs(_vals))[::-1][:30]
+                    st.dataframe(pd.DataFrame({
+                        "Feature": [_feats[i] for i in _ord],
+                        "SHAP Value": [f"{float(_vals[i]):+.4f}" for i in _ord],
+                        "Direction": ["▲ abnormal" if _vals[i] > 0 else "▼ normal" for i in _ord],
+                        "|SHAP|": [round(abs(float(_vals[i])), 4) for i in _ord],
+                    }), use_container_width=True, hide_index=True)
+
+            st.markdown('<div class="fh-divider"></div>', unsafe_allow_html=True)
+            # ── Model performance ───────────────────────────────────────────────
+            st.markdown('<h4 style="color:#00456A;margin:0.2rem 0 0.2rem 0;">📈 Model Performance</h4>', unsafe_allow_html=True)
+            _cut_cols = st.columns(len(_r["cutoffs"]))
+            _tac = (_cal or {}).get("test_at_cutoff", {})
+            _thr = (_cal or {}).get("thresholds", {})
+            for _col, _c in zip(_cut_cols, _r["cutoffs"]):
+                _src = _tac.get("cal_youden" if _c["method"] == "Youden" else "cal_f1", {})
+                _n = _src.get("n", 0)
+                _pos = _src.get("pos_rate", 0)
+                _flagged = int(round(_n * (_src.get("recall", 0) * _pos + (1 - _src.get("specificity", 0)) * (1 - _pos))))
+                _col.markdown(
+                    f'<div class="metric-card"><p style="color:#00456A;font-weight:700;margin:0 0 0.3rem 0;">'
+                    f'{_c["method"]} cut-off: {_c["thr"] * 100:.2f}% ({_c["name"]})</p>'
+                    f'<p style="color:#2C3E50;font-size:0.85rem;margin:0;">Caught <strong>{_src.get("recall", 0) * 100:.0f}%</strong> of real cases '
+                    f'({int(round(_src.get("recall", 0) * _pos * _n))} of {int(round(_pos * _n))})</p>'
+                    f'<p style="color:#2C3E50;font-size:0.85rem;margin:0;">Flagged <strong>{_flagged:,}</strong> of {_n:,} test recordings; '
+                    f'<strong>{_src.get("precision", 0) * 100:.0f}%</strong> of flags were real</p>'
+                    f'<p style="color:#2C3E50;font-size:0.85rem;margin:0;">Left <strong>{_src.get("specificity", 0) * 100:.0f}%</strong> '
+                    f'of recordings without the pattern unflagged</p></div>',
+                    unsafe_allow_html=True,
+                )
+            clinical_explainer(
+                key="pd_perf",
+                label="Model Performance",
+                content_html="""
+<strong>Test set.</strong> Before training, one recording in five was set aside, with all recordings of
+the same report kept together. The model, its settings, its calibration and its cut-offs were all built
+without these recordings. The numbers above and the charts below come from this test set.<br><br>
+<strong>Youden and Max-F1 cut-off cards.</strong> For each cut-off, on the test set: how many of the real cases it caught (sensitivity),
+how many test recordings it flagged and what share of those really had the pattern (precision), and
+what share of recordings without the pattern it correctly left alone (specificity).<br><br>
+<strong>PR Curve</strong> — for every possible cut-off, the share of real cases caught
+(x) against the share of flags that are right (y). Higher is better. For rare patterns precision stays
+low even for a good model, because there are so few real cases.<br>
+<strong>ROC Curve</strong> — the share of real cases caught (y) against the share of recordings without
+the pattern that get flagged (x). The diagonal is guessing; the top-left corner is perfect.<br>
+<strong>Probability Distribution</strong> — the model's scores for recordings with and without the pattern.
+The less the two overlap, the better the model separates them. These are scores before calibration.<br>
+<strong>Confusion Matrix</strong> — counts of correct and incorrect calls at the Youden cut-off:<br>
+&nbsp;&nbsp;• <strong>TP</strong> ✅ pattern caught &nbsp;·&nbsp; <strong>TN</strong> ✅ correctly not flagged<br>
+&nbsp;&nbsp;• <strong>FN</strong> ❌ pattern missed &nbsp;·&nbsp; <strong>FP</strong> ⚠️ flagged without the pattern
+""",
+            )
+            _site = _dir / "site"
+
+            def _pimg(path, caption):
+                if path.exists():
+                    st.image(str(path), caption=caption, use_container_width=True)
+                else:
+                    st.markdown(
+                        f'<div style="background:#F0F2F4;border-radius:8px;padding:1rem;text-align:center;'
+                        f'color:#8B9DB3;font-size:0.8rem;">{caption}<br><small>not generated</small></div>',
+                        unsafe_allow_html=True,
+                    )
+
+            _pc = st.columns(4)
+            for _i, (_f, _t) in enumerate([
+                ("pr_curve_test.png", "Precision-Recall Curve (test set)"),
+                ("roc_curve_test.png", "ROC Curve (test set)"),
+                ("prob_distribution_test.png", "Probability Distribution (test set, before calibration)"),
+                ("confusion_matrix_test.png", "Confusion Matrix at the Youden cut-off (test set)"),
+            ]):
+                with _pc[_i]:
+                    _pimg(_site / _f, _t)
+
+            _loho = _dir / "leave_one_hospital_out.csv"
+            if _loho.exists():
+                with st.expander("🏥 Performance when one hospital is left out entirely", expanded=False):
+                    _ld = pd.read_csv(_loho)
+                    st.markdown(
+                        '<p style="color:#5A6B7D;font-size:0.85rem;">The model was retrained on three hospitals '
+                        'and tested on the fourth, to see how well it carries over to a site it never saw.</p>',
+                        unsafe_allow_html=True,
+                    )
+                    st.dataframe(
+                        _ld.rename(columns={"held_out_hospital": "Hospital left out", "n": "Recordings",
+                                            "pos_rate": "Share with pattern", "auroc": "AUROC", "auprc": "AUPRC"})
+                        [["Hospital left out", "Recordings", "Share with pattern", "AUROC", "AUPRC"]],
+                        use_container_width=True, hide_index=True,
+                    )
+            _rep = _site / "evaluation_report.txt"
+            if _rep.exists():
+                with st.expander("📝 Full Evaluation Report", expanded=False):
+                    st.code(_rep.read_text(), language=None)
+
+            st.markdown('<div class="fh-divider"></div>', unsafe_allow_html=True)
+
+            # ── Feature importance ──────────────────────────────────────────────
+            st.markdown('<h4 style="color:#00456A;margin:0.2rem 0 0.2rem 0;">🧬 Feature Importance & Explainability</h4>', unsafe_allow_html=True)
+            clinical_explainer(
+                key="pd_importance",
+                label="SHAP Beeswarm, Bar and Gain charts",
+                content_html=f"""
+These charts describe the model as a whole, over all test recordings, not this one recording.<br><br>
+<strong>SHAP summed by measure / by network</strong> — how much each kind of measurement, and each
+of the eight brain networks, mattered to the model on average. Many features overlap, so these grouped
+views are more reliable than any single feature.<br>
+<strong>SHAP Beeswarm</strong> — one dot per recording for each of the most important features. Dots to the
+right pushed toward {_pd_name.lower()}, dots to the left pushed away; colour shows whether the feature's
+value was high (red) or low (blue). If red dots sit on the right, high values of that feature point
+toward the pattern.<br>
+<strong>SHAP Bar Chart</strong> — mean |SHAP|: average size of each feature's contribution, regardless of direction.<br>
+<strong>XGBoost Gain Importance</strong> — XGBoost's own measure of how much each feature improves its decision
+trees. If it roughly agrees with the SHAP charts, the model is internally consistent.
+""",
+            )
+            _fc = st.columns(2)
+            with _fc[0]:
+                _pimg(_dir / "plots" / "shap_by_measure.png", "SHAP summed by measure")
+            with _fc[1]:
+                _pimg(_dir / "plots" / "shap_by_scope.png", "SHAP summed by network")
+            _fc = st.columns(3)
+            with _fc[0]:
+                _pimg(_dir / "explanations" / "beeswarm_top_features.png", "SHAP Beeswarm (top 20)")
+            with _fc[1]:
+                _pimg(_site / "shap_bar.png", "SHAP Bar Chart")
+            with _fc[2]:
+                _pimg(_site / "gain_importance.png", "XGBoost Gain Importance")
+
 
 st.markdown("""
 <div class="footer-authors">

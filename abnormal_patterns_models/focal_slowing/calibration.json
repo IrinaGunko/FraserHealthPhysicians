@@ -1,0 +1,169 @@
+{
+  "finding": "focal_slowing",
+  "model_folder": "slowing_model/results/focal_slowing",
+  "method": "beta calibration, 3-parameter (Kull et al. 2017), fit on inner out-of-fold scores",
+  "map": {
+    "a": 0.7204545915137488,
+    "b": 1.174487230133154,
+    "c": -0.34782172236949516
+  },
+  "fold_maps": [
+    {
+      "fold": 0,
+      "a": 0.8151,
+      "b": 1.0801,
+      "c": -0.2067
+    },
+    {
+      "fold": 1,
+      "a": 0.6808,
+      "b": 1.0734,
+      "c": -0.3084
+    },
+    {
+      "fold": 2,
+      "a": 0.6608,
+      "b": 1.1418,
+      "c": -0.3678
+    },
+    {
+      "fold": 3,
+      "a": 0.6401,
+      "b": 1.1374,
+      "c": -0.3822
+    },
+    {
+      "fold": 4,
+      "a": 0.6549,
+      "b": 1.3693,
+      "c": -0.5466
+    }
+  ],
+  "thresholds": {
+    "youden_raw": 0.538961,
+    "f1_raw": 0.346048,
+    "youden_cal": 0.528376,
+    "f1_cal": 0.340244
+  },
+  "threshold_rule": {
+    "youden": "max sensitivity + specificity on nested-CV out-of-fold predictions",
+    "f1": "max F1 on nested-CV out-of-fold predictions (paper draft)"
+  },
+  "cv_prob": {
+    "raw": {
+      "brier": 0.21609,
+      "log_loss": 0.62034,
+      "mean_prob": 0.52918,
+      "pos_rate": 0.52728
+    },
+    "calibrated": {
+      "brier": 0.21565,
+      "log_loss": 0.61926,
+      "mean_prob": 0.52792,
+      "pos_rate": 0.52728
+    }
+  },
+  "test_prob": {
+    "raw": {
+      "brier": 0.21508,
+      "log_loss": 0.61822,
+      "mean_prob": 0.52519,
+      "pos_rate": 0.5272
+    },
+    "calibrated": {
+      "brier": 0.21488,
+      "log_loss": 0.61756,
+      "mean_prob": 0.52469,
+      "pos_rate": 0.5272
+    }
+  },
+  "test_at_cutoff": {
+    "raw_youden": {
+      "n": 3382,
+      "pos_rate": 0.5272,
+      "threshold": 0.539,
+      "auroc": 0.7131,
+      "auprc": 0.7338,
+      "brier": 0.2151,
+      "f1": 0.6535,
+      "precision": 0.6897,
+      "recall": 0.6209,
+      "specificity": 0.6886,
+      "balanced_accuracy": 0.6547
+    },
+    "raw_f1": {
+      "n": 3382,
+      "pos_rate": 0.5272,
+      "threshold": 0.346,
+      "auroc": 0.7131,
+      "auprc": 0.7338,
+      "brier": 0.2151,
+      "f1": 0.7124,
+      "precision": 0.5946,
+      "recall": 0.8884,
+      "specificity": 0.3246,
+      "balanced_accuracy": 0.6065
+    },
+    "cal_youden": {
+      "n": 3382,
+      "pos_rate": 0.5272,
+      "threshold": 0.5284,
+      "auroc": 0.7131,
+      "auprc": 0.7338,
+      "brier": 0.2149,
+      "f1": 0.6543,
+      "precision": 0.6901,
+      "recall": 0.622,
+      "specificity": 0.6886,
+      "balanced_accuracy": 0.6553
+    },
+    "cal_f1": {
+      "n": 3382,
+      "pos_rate": 0.5272,
+      "threshold": 0.3402,
+      "auroc": 0.7131,
+      "auprc": 0.7338,
+      "brier": 0.2149,
+      "f1": 0.7118,
+      "precision": 0.5891,
+      "recall": 0.899,
+      "specificity": 0.3008,
+      "balanced_accuracy": 0.5999
+    }
+  },
+  "cv_at_cutoff": {
+    "cal_youden": {
+      "n": 13524,
+      "pos_rate": 0.5273,
+      "threshold": 0.5284,
+      "auroc": 0.7105,
+      "auprc": 0.7319,
+      "brier": 0.2157,
+      "f1": 0.6565,
+      "precision": 0.6849,
+      "recall": 0.6303,
+      "specificity": 0.6765,
+      "balanced_accuracy": 0.6534
+    },
+    "cal_f1": {
+      "n": 13524,
+      "pos_rate": 0.5273,
+      "threshold": 0.3402,
+      "auroc": 0.7105,
+      "auprc": 0.7319,
+      "brier": 0.2157,
+      "f1": 0.7126,
+      "precision": 0.5883,
+      "recall": 0.9035,
+      "specificity": 0.2949,
+      "balanced_accuracy": 0.5992
+    }
+  },
+  "runtime_min": 1.7,
+  "prior": {
+    "train_rate": 0.527268,
+    "cohort_rate": 0.260918,
+    "n_cohort": 34164,
+    "cohort_definition": "share of all recordings whose report describes the finding as present (not mentioned counted as absent)"
+  }
+}

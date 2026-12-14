@@ -1,0 +1,88 @@
+==============================================================================
+EVALUATION REPORT — background__burst_suppression
+==============================================================================
+
+Target            : burst_suppression  (present=1, explicitly_absent + not_mentioned=0)
+Labels            : eeg_reports_release_001_medgemma_Q4KS_background_250825.db
+Trained at        : 2026-12-03T12:47:37   runtime 38.2 min
+Features          : 592 EEG summary features (all, no feature selection)
+Excluded columns  : subject_id, Hashed_ReportURN, Hospital, Sex, Age_YEARS, Focal Epi, Gen Epi, Focal Non-epi, Gen Non-epi, Abnormality, Physician, n_total
+Split             : StratifiedGroupKFold on Hashed_ReportURN; 20% hold-out test, seed 42
+Development set   : 27331 recordings (positive rate 0.9%)
+Hold-out test set : 6833 recordings (positive rate 0.9%)
+Nested CV         : 5 outer × 3 inner folds, 30 Optuna trials per outer fold
+Threshold         : 0.004  (Youden J (max sensitivity+specificity) on nested-CV out-of-fold predictions)
+
+------------------------------------------------------------------------------
+NESTED CROSS-VALIDATION (development set)
+------------------------------------------------------------------------------
+AUROC  0.9545 ± 0.0098   (logistic baseline 0.9358 ± 0.0153)
+AUPRC  0.2059 ± 0.0280   (logistic baseline 0.1722 ± 0.0452)
+Pooled OOF at threshold: F1 0.108  precision 0.057  recall 0.931  specificity 0.861  Brier 0.008
+
+Per fold:
+ fold  n_test  inner_auroc  xgb_auroc  xgb_auprc  logreg_auroc  param_n_estimators
+    0    5466       0.9562     0.9549     0.1994        0.9358                 442
+    1    5466       0.9536     0.9636     0.2375        0.9536                 502
+    2    5466       0.9525     0.9428     0.2072        0.9140                 206
+    3    5466       0.9563     0.9466     0.1632        0.9297                 290
+    4    5467       0.9518     0.9644     0.2222        0.9461                 738
+
+Stability: AUROC SD across outer folds = 0.0098 (stable)
+
+------------------------------------------------------------------------------
+HOLD-OUT TEST SET
+------------------------------------------------------------------------------
+AUROC  0.9450  95% CI [0.916–0.965]   (logistic baseline 0.9244)
+AUPRC  0.1655  95% CI [0.107–0.257]   (logistic baseline 0.1075)
+At threshold: F1 0.103  precision 0.054  recall 0.952  specificity 0.848  balanced accuracy 0.900  Brier 0.008
+
+------------------------------------------------------------------------------
+LEAVE-ONE-HOSPITAL-OUT (final hyperparameters, trained on the other hospitals)
+------------------------------------------------------------------------------
+held_out_hospital     n  pos_rate  auroc  auprc     f1  recall  specificity
+       Abbotsford 11852    0.0099 0.9450 0.2948 0.1665  0.7692       0.9255
+          Burnaby  4590    0.0041 0.9594 0.1114 0.0499  0.9474       0.8501
+              RCH 11511    0.0131 0.9399 0.1674 0.1257  0.9205       0.8309
+           Surrey  6211    0.0034 0.9492 0.0774 0.0312  1.0000       0.7890
+
+------------------------------------------------------------------------------
+FINAL HYPERPARAMETERS (Optuna on the whole development set)
+------------------------------------------------------------------------------
+  learning_rate     : 0.0624
+  max_depth         : 6
+  min_child_weight  : 0.5177
+  subsample         : 0.675
+  colsample_bytree  : 0.2869
+  gamma             : 0.0578
+  reg_alpha         : 0.2317
+  reg_lambda        : 42.3991
+  n_estimators      : 423
+
+------------------------------------------------------------------------------
+TOP 10 FEATURES BY MEAN |SHAP| (hold-out)
+------------------------------------------------------------------------------
+   1. net8_Visual_alpha_peak_pw_p95                           0.2395   Alpha peak power (PW), 95th percentile — Visual network
+   2. net8_Default_Mode_alpha_peak_pw_IQR                     0.2146   Alpha peak power (PW), IQR — Default Mode network
+   3. net8_Visual_alpha_peak_pw_median                        0.1980   Alpha peak power (PW), median — Visual network
+   4. net8_Visual_alpha_peak_pw_p5                            0.1835   Alpha peak power (PW), 5th percentile — Visual network
+   5. net8_Visual_n                                           0.1778   Alpha parcel count (n) — Visual network
+   6. global_alpha_peak_pw_IQR                                0.1483   Alpha peak power (PW), IQR — global
+   7. net8_Executive_Control_aperiodic_offset_IQR             0.1322   Aperiodic offset, IQR — Executive Control network
+   8. net8_Executive_Control_alpha_peak_cf_p5                 0.1163   Alpha peak frequency (CF), 5th percentile — Executive Control network
+   9. net8_Default_Mode_alpha_peak_bw_median                  0.1134   Alpha peak bandwidth (BW), median — Default Mode network
+  10. net8_Executive_Control_Cortical.Thickness_IQR           0.1130   Cortical.Thickness (map), IQR — Executive Control network
+
+------------------------------------------------------------------------------
+TOP 10 FEATURES BY XGBOOST GAIN
+------------------------------------------------------------------------------
+   1. net8_Default_Mode_averagerank.wholebrain_median         19.26
+   2. global_alpha_peak_pw_IQR                                16.73
+   3. net8_Visual_n                                           13.16
+   4. net8_Limbic_aperiodic_exponent_p5                       11.17
+   5. net8_Salience_Ventral_Attention_aperiodic_exponent_p95  9.69
+   6. global_alpha_peak_bw_p95                                8.48
+   7. net8_Default_Mode_alpha_peak_pw_IQR                     7.73
+   8. net8_Default_Mode_alpha_peak_bw_median                  7.12
+   9. net8_Visual_alpha_peak_pw_p95                           7.04
+  10. net8_Default_Mode_PET.AG_median                         5.96

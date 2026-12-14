@@ -1,0 +1,88 @@
+==============================================================================
+EVALUATION REPORT — slowing__generalized_slowing
+==============================================================================
+
+Target            : generalized_slowing  (present=1, explicitly_absent=0, not_mentioned dropped)
+Labels            : eeg_reports_release_001_medgemma_Q4KS_slowing_250825.db
+Trained at        : 2026-12-02T16:29:29   runtime 63.8 min
+Features          : 592 EEG summary features (all, no feature selection)
+Excluded columns  : subject_id, Hashed_ReportURN, Hospital, Sex, Age_YEARS, Focal Epi, Gen Epi, Focal Non-epi, Gen Non-epi, Abnormality, Physician, n_total
+Split             : StratifiedGroupKFold on Hashed_ReportURN; 20% hold-out test, seed 42
+Development set   : 17174 recordings (positive rate 34.0%)
+Hold-out test set : 4294 recordings (positive rate 34.0%)
+Nested CV         : 5 outer × 3 inner folds, 30 Optuna trials per outer fold
+Threshold         : 0.350  (Youden J (max sensitivity+specificity) on nested-CV out-of-fold predictions)
+
+------------------------------------------------------------------------------
+NESTED CROSS-VALIDATION (development set)
+------------------------------------------------------------------------------
+AUROC  0.9141 ± 0.0056   (logistic baseline 0.8944 ± 0.0055)
+AUPRC  0.8598 ± 0.0062   (logistic baseline 0.8140 ± 0.0104)
+Pooled OOF at threshold: F1 0.781  precision 0.751  recall 0.814  specificity 0.861  Brier 0.108
+
+Per fold:
+ fold  n_test  inner_auroc  xgb_auroc  xgb_auprc  logreg_auroc  param_n_estimators
+    0    3435       0.9125     0.9165     0.8586        0.8994                 771
+    1    3435       0.9134     0.9147     0.8573        0.8894                1028
+    2    3435       0.9140     0.9064     0.8514        0.8879                1000
+    3    3435       0.9135     0.9114     0.8669        0.8958                 951
+    4    3434       0.9102     0.9213     0.8646        0.8995                1040
+
+Stability: AUROC SD across outer folds = 0.0056 (stable)
+
+------------------------------------------------------------------------------
+HOLD-OUT TEST SET
+------------------------------------------------------------------------------
+AUROC  0.9148  95% CI [0.906–0.923]   (logistic baseline 0.8925)
+AUPRC  0.8547  95% CI [0.838–0.870]   (logistic baseline 0.8082)
+At threshold: F1 0.782  precision 0.760  recall 0.806  specificity 0.869  balanced accuracy 0.838  Brier 0.111
+
+------------------------------------------------------------------------------
+LEAVE-ONE-HOSPITAL-OUT (final hyperparameters, trained on the other hospitals)
+------------------------------------------------------------------------------
+held_out_hospital    n  pos_rate  auroc  auprc     f1  recall  specificity
+       Abbotsford 8167    0.3361 0.9063 0.8415 0.7559  0.7250       0.9023
+          Burnaby 3058    0.3329 0.8927 0.8305 0.7443  0.7908       0.8333
+              RCH 6627    0.4094 0.9418 0.9267 0.8479  0.8094       0.9308
+           Surrey 3616    0.2284 0.8978 0.7302 0.6418  0.8862       0.7409
+
+------------------------------------------------------------------------------
+FINAL HYPERPARAMETERS (Optuna on the whole development set)
+------------------------------------------------------------------------------
+  learning_rate     : 0.021
+  max_depth         : 7
+  min_child_weight  : 1.0597
+  subsample         : 0.803
+  colsample_bytree  : 0.3044
+  gamma             : 0.0027
+  reg_alpha         : 0.1932
+  reg_lambda        : 0.1763
+  n_estimators      : 1200
+
+------------------------------------------------------------------------------
+TOP 10 FEATURES BY MEAN |SHAP| (hold-out)
+------------------------------------------------------------------------------
+   1. global_aperiodic_exponent_p95                           0.2909   Aperiodic exponent, 95th percentile — global
+   2. net8_Default_Mode_aperiodic_exponent_p95                0.2214   Aperiodic exponent, 95th percentile — Default Mode network
+   3. net8_Visual_alpha_peak_pw_p95                           0.1900   Alpha peak power (PW), 95th percentile — Visual network
+   4. net8_Visual_n                                           0.1761   Alpha parcel count (n) — Visual network
+   5. net8_Visual_aperiodic_exponent_p95                      0.1693   Aperiodic exponent, 95th percentile — Visual network
+   6. net8_Limbic_aperiodic_exponent_p95                      0.1500   Aperiodic exponent, 95th percentile — Limbic network
+   7. net8_Dorsal_Attention_aperiodic_exponent_p95            0.1410   Aperiodic exponent, 95th percentile — Dorsal Attention network
+   8. net8_Limbic_alpha_peak_cf_p5                            0.1332   Alpha peak frequency (CF), 5th percentile — Limbic network
+   9. net8_Temporal_Parietal_alpha_peak_cf_median             0.1268   Alpha peak frequency (CF), median — Temporal Parietal network
+  10. net8_Visual_alpha_peak_cf_p95                           0.1204   Alpha peak frequency (CF), 95th percentile — Visual network
+
+------------------------------------------------------------------------------
+TOP 10 FEATURES BY XGBOOST GAIN
+------------------------------------------------------------------------------
+   1. net8_Visual_n                                           98.90
+   2. net8_Temporal_Parietal_n                                56.23
+   3. global_aperiodic_exponent_p95                           54.10
+   4. net8_Executive_Control_aperiodic_exponent_p95           32.06
+   5. net8_Dorsal_Attention_aperiodic_exponent_p95            30.26
+   6. net8_Default_Mode_aperiodic_exponent_p95                28.73
+   7. net8_Limbic_n                                           28.18
+   8. net8_Visual_BigBrain.Histology_IQR                      23.18
+   9. net8_Visual_T1T2ratio_p95                               20.21
+  10. net8_Temporal_Parietal_BigBrain.Histology_p95           19.96
