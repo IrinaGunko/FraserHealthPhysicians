@@ -3084,7 +3084,7 @@ with tab_pat_details:
             _r = _rows[_pd_name]
             _models = _cached_pattern_models()
             _model, _meta, _cal = _models[_pd_name]
-            _dir = Path(_r["folder"])
+            _dir = Path(_r["charts"])
             _test = _meta.get("test_metrics", {}).get("xgb", {})
             _cvm = _meta.get("cv_metrics", {})
             _call = call_for(_r)
@@ -3247,7 +3247,6 @@ The less the two overlap, the better the model separates them. These are scores 
 &nbsp;&nbsp;• <strong>FN</strong> ❌ pattern missed &nbsp;·&nbsp; <strong>FP</strong> ⚠️ flagged without the pattern
 """,
             )
-            _site = _dir / "site"
 
             def _pimg(path, caption):
                 if path.exists():
@@ -3267,7 +3266,7 @@ The less the two overlap, the better the model separates them. These are scores 
                 ("confusion_matrix_test.png", "Confusion Matrix at the Youden cut-off (test set)"),
             ]):
                 with _pc[_i]:
-                    _pimg(_site / _f, _t)
+                    _pimg(_dir / _f, _t)
 
             _loho = _dir / "leave_one_hospital_out.csv"
             if _loho.exists():
@@ -3284,7 +3283,7 @@ The less the two overlap, the better the model separates them. These are scores 
                         [["Hospital left out", "Recordings", "Share with pattern", "AUROC", "AUPRC"]],
                         use_container_width=True, hide_index=True,
                     )
-            _rep = _site / "evaluation_report.txt"
+            _rep = _dir / "evaluation_report.txt"
             if _rep.exists():
                 with st.expander("📝 Full Evaluation Report", expanded=False):
                     st.code(_rep.read_text(), language=None)
@@ -3312,16 +3311,16 @@ trees. If it roughly agrees with the SHAP charts, the model is internally consis
             )
             _fc = st.columns(2)
             with _fc[0]:
-                _pimg(_dir / "plots" / "shap_by_measure.png", "SHAP summed by measure")
+                _pimg(_dir / "shap_by_measure.png", "SHAP summed by measure")
             with _fc[1]:
-                _pimg(_dir / "plots" / "shap_by_scope.png", "SHAP summed by network")
+                _pimg(_dir / "shap_by_scope.png", "SHAP summed by network")
             _fc = st.columns(3)
             with _fc[0]:
-                _pimg(_dir / "explanations" / "beeswarm_top_features.png", "SHAP Beeswarm (top 20)")
+                _pimg(_dir / "beeswarm_top_features.png", "SHAP Beeswarm (top 20)")
             with _fc[1]:
-                _pimg(_site / "shap_bar.png", "SHAP Bar Chart")
+                _pimg(_dir / "shap_bar.png", "SHAP Bar Chart")
             with _fc[2]:
-                _pimg(_site / "gain_importance.png", "XGBoost Gain Importance")
+                _pimg(_dir / "gain_importance.png", "XGBoost Gain Importance")
 
 
 st.markdown("""

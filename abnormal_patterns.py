@@ -1,7 +1,11 @@
-"""Abnormal EEG pattern detection: the five XGBoost finding models from slowing_model/.
+"""Abnormal EEG pattern detection: the five XGBoost pattern models.
 
 Each model takes the same 592-feature vector that collapse_to_vector() produces
-and returns the probability that the report would mention the finding.
+and returns the probability that the report would mention the pattern.
+
+Files the site reads (copied from the training runs in slowing_model/):
+  abnormal_patterns_models/<pattern>/  model.json, metadata.json, calibration.json
+  abnormal_patterns_charts/<pattern>/  charts and reports for the model details tab
 """
 import json
 from pathlib import Path
@@ -11,16 +15,19 @@ import pandas as pd
 
 from run_models import load_model, run_single_model
 
-_ROOT = Path(__file__).parent / "slowing_model"
+MODELS_DIR = Path(__file__).parent / "abnormal_patterns_models"
+CHARTS_DIR = Path(__file__).parent / "abnormal_patterns_charts"
 
-# (display name, model folder)
-PATTERN_MODELS = [
-    ("Focal slowing",         _ROOT / "results" / "focal_slowing"),
-    ("Generalized slowing",   _ROOT / "results" / "generalized_slowing"),
-    ("Burst suppression",     _ROOT / "results_background" / "burst_suppression"),
-    ("Suppressed background", _ROOT / "results_background" / "suppressed_background"),
-    ("Triphasic waves",       _ROOT / "results_triphasic" / "status"),
+# (display name, folder name inside MODELS_DIR and CHARTS_DIR)
+PATTERNS = [
+    ("Focal slowing",         "focal_slowing"),
+    ("Generalized slowing",   "generalized_slowing"),
+    ("Burst suppression",     "burst_suppression"),
+    ("Suppressed background", "suppressed_background"),
+    ("Triphasic waves",       "triphasic_waves"),
 ]
+# (display name, model folder)
+PATTERN_MODELS = [(name, MODELS_DIR / key) for name, key in PATTERNS]
 
 
 def load_pattern_models() -> dict:
@@ -101,6 +108,7 @@ def run_pattern_models(params_df: pd.DataFrame, models: dict) -> list[dict]:
             row.update(probability=raw, thr_youden=res["threshold"], thr_f1=None,
                        flag_youden=bool(res["binary"]), flag_f1=None)
         row["folder"] = str(dict(PATTERN_MODELS)[name])
+        row["charts"] = str(CHARTS_DIR / dict(PATTERNS)[name])
         row["cutoffs"] = ordered_cutoffs(row)
         row["position"] = relative_position(row["probability"], row["base_rate"])
         rows.append(row)
